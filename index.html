@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living ASCII</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0b0b;overflow:hidden;font-family:monospace}
+  canvas{display:block;touch-action:none}
+  label{position:fixed;top:12px;left:12px;padding:10px 14px;border:1px solid #888;border-radius:8px;color:#eee;background:#000a}
+  input{display:none}
+</style>
+</head>
+<body>
+<label>Image chuno<input type="file" id="file" accept="image/*"></label>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const CHARS = ".:-=+*#%@";
+const CELL = 6;            // chhota = zyada detail, zyada slow
+let dots = [], sparks = [], img = null;
+const mouse = { x: -999, y: -999 };
+
+function resize() {
+  c.width = innerWidth;
+  c.height = innerHeight;
+  if (img) build();
+}
+
+function build() {
+  const s = Math.min(c.width / img.width, c.height / img.height) * 0.92;
+  const cols = Math.max(1, Math.floor(img.width * s / CELL));
+  const rows = Math.max(1, Math.floor(img.height * s / CELL));
+  const off = document.createElement('canvas');
+  off.width = cols; off.height = rows;
+  const o = off.getContext('2d');
+  o.drawImage(img, 0, 0, cols, rows);
+  const d = o.getImageData(0, 0, cols, rows).data;
+  const ox = (c.width - cols * CELL) / 2, oy = (c.height - rows * CELL) / 2;
+  dots = []; sparks = [];
+
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = (y * cols + x) * 4;
+    const [r, g, b, a] = d.slice(i, i + 4);
+    const light = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (a < 50 || light < 0.1) continue;   // dark background skip
+    const hx = ox + x * CELL, hy = oy + y * CELL;
+    dots.push({
+      hx, hy, x: Math.random() * c.width, y: Math.random() * c.height,
+      color: `rgb(${r},${g},${b})`, light,
+      ch: CHARS[Math.min(CHARS.length - 1, Math.floor(light * CHARS.length))],
+      fire: r > 180 && g > 110 && b < 170
+    });
+  }
+}
+
+function draw(t) {
+  t /= 1000;
+  ctx.fillStyle = 'rgba(11,11,11,0.45)';   // halka trail
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.font = `bold ${CELL + 2}px monospace`;
+
+  for (const p of dots) {
+    let tx = p.hx + Math.sin(t * 1.5 + p.hy * 0.025) * 3;
+    let ty = p.hy + Math.cos(t * 1.8 + p.hx * 0.02) * 4;
+    const dx = p.x - mouse.x, dy = p.y - mouse.y, dist = Math.hypot(dx, dy);
+    if (dist < 70 && dist > 0) {
+      tx += dx / dist * (70 - dist);
+      ty += dy / dist * (70 - dist);
+    }
+    p.x += (tx - p.x) * 0.08;
+    p.y += (ty - p.y) * 0.08;
+    ctx.globalAlpha = p.fire ? 0.6 + Math.random() * 0.4 : 1;
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.ch, p.x, p.y);
+
+    if (p.fire && sparks.length < 150 && Math.random() < 0.0008)
+      sparks.push({ x: p.x, y: p.y, life: 1 });
+  }
+
+  ctx.fillStyle = '#ffb347';
+  sparks = sparks.filter(s => s.life > 0);
+  for (const s of sparks) {
+    s.x += Math.sin(t * 4 + s.y * 0.05);
+    s.y -= 1.2;
+    s.life -= 0.012;
+    ctx.globalAlpha = Math.max(0, s.life);
+    ctx.fillText('*', s.x, s.y);
+  }
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+document.getElementById('file').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { img = im; build(); URL.revokeObjectURL(url); };
+  im.src = url;
+};
+c.onpointermove = c.onpointerdown = e => { mouse.x = e.clientX; mouse.y = e.clientY; };
+c.onpointerleave = c.onpointerup = c.onpointercancel = () => { mouse.x = mouse.y = -999; };
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
